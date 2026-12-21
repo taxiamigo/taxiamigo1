@@ -6,6 +6,7 @@
 class SoundEffectsService {
   private ctx: AudioContext | null = null;
   private soundEnabled: boolean = true;
+  private tripAlarmInterval: ReturnType<typeof setInterval> | null = null;
 
   private getAudioContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -23,6 +24,9 @@ class SoundEffectsService {
 
   public setSoundEnabled(enabled: boolean) {
     this.soundEnabled = enabled;
+    if (!enabled) {
+      this.stopTripAlarmLoop();
+    }
   }
 
   public isSoundEnabled(): boolean {
@@ -30,7 +34,7 @@ class SoundEffectsService {
   }
 
   /**
-   * High-priority taxi trip assignment alert (Urgent beep-chime)
+   * High-priority taxi trip assignment alarm burst (loud dual-tone ring for noisy cabin)
    */
   public playTripAlert() {
     if (!this.soundEnabled) return;
@@ -39,26 +43,68 @@ class SoundEffectsService {
 
     try {
       const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const pattern = [
+        { freq: 880, start: 0, dur: 0.14 },
+        { freq: 1174.66, start: 0.15, dur: 0.14 },
+        { freq: 1318.51, start: 0.30, dur: 0.16 },
+        { freq: 880, start: 0.50, dur: 0.14 },
+        { freq: 1318.51, start: 0.65, dur: 0.22 },
+      ];
 
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(880, now); // A5
-      osc.frequency.setValueAtTime(1174.66, now + 0.12); // D6
-      osc.frequency.setValueAtTime(880, now + 0.24);
-      osc.frequency.setValueAtTime(1318.51, now + 0.36); // E6
-
-      gain.gain.setValueAtTime(0.3, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(now);
-      osc.stop(now + 0.55);
+      pattern.forEach(note => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(note.freq, now + note.start);
+        gain.gain.setValueAtTime(0.42, now + note.start);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + note.start + note.dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + note.start);
+        osc.stop(now + note.start + note.dur);
+      });
     } catch {
       // Audio context might be restricted before user gesture
     }
+  }
+
+  /**
+   * Continuous repeating alarm while the 20s incoming trip modal is open.
+   * Stops immediately when driver accepts, rejects, or timer expires.
+   */
+  public startTripAlarmLoop() {
+    this.stopTripAlarmLoop();
+    this.playTripAlert();
+    try {
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate([450, 180, 450, 180, 450]);
+      }
+    } catch {}
+
+    this.tripAlarmInterval = setInterval(() => {
+      if (!this.soundEnabled) {
+        this.stopTripAlarmLoop();
+        return;
+      }
+      this.playTripAlert();
+      try {
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          navigator.vibrate([400, 200, 400]);
+        }
+      } catch {}
+    }, 1150);
+  }
+
+  public stopTripAlarmLoop() {
+    if (this.tripAlarmInterval) {
+      clearInterval(this.tripAlarmInterval);
+      this.tripAlarmInterval = null;
+    }
+    try {
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(0);
+      }
+    } catch {}
   }
 
   /**

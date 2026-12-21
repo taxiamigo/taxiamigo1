@@ -73,11 +73,12 @@ export const PinAdjusterModal: React.FC<PinAdjusterModalProps> = ({
     const pinIcon = L.divIcon({
       className: 'gps-pin-adjuster-icon',
       html: `
-        <div style="transform: translate(-50%, -100%); display:flex; flex-direction:column; align-items:center; cursor:grab;">
-          <div style="background:#f59e0b; color:#0f172a; border:3px solid #ffffff; border-radius:9999px; width:38px; height:38px; display:flex; align-items:center; justify-content:center; box-shadow:0 6px 18px rgba(0,0,0,0.45); font-weight:900; font-size:16px;">
+        <div style="width:38px; height:48px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; cursor:grab; pointer-events:auto;">
+          <div style="background:#f59e0b; color:#0f172a; border:3px solid #ffffff; border-radius:9999px; width:36px; height:36px; display:flex; align-items:center; justify-content:center; box-shadow:0 6px 18px rgba(0,0,0,0.45); font-weight:900; font-size:16px; line-height:1;">
             📍
           </div>
-          <div style="width:4px; height:10px; background:#0f172a; border-radius:2px; margin-top:-2px;"></div>
+          <div style="width:4px; height:10px; background:#0f172a; border-radius:2px; margin-top:-1px;"></div>
+          <div style="width:8px; height:4px; background:rgba(15,23,42,0.45); border-radius:9999px; margin-top:-1px;"></div>
         </div>
       `,
       iconSize: [38, 48],

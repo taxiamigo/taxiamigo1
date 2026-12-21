@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ShieldAlert, 
   AlertTriangle, 
@@ -22,6 +22,20 @@ export const SOSMonitorView: React.FC = () => {
   const [selectedAlert, setSelectedAlert] = useState<EmergencyAlert | null>(emergencies[0] || null);
   const [resolutionNotes, setResolutionNotes] = useState('Unidad de apoyo contactó a patrulla de sector. Conductor fuera de peligro.');
   const [dispatchToast, setDispatchToast] = useState<string | null>(null);
+
+  // Auto-select newest active SOS alert when one arrives live from a driver's phone
+  useEffect(() => {
+    if (emergencies.length === 0) return;
+    const latestActive = emergencies.find(e => e.status === 'active');
+    if (latestActive && (!selectedAlert || selectedAlert.status === 'resolved' || latestActive.id !== selectedAlert.id)) {
+      setSelectedAlert(latestActive);
+    } else if (selectedAlert) {
+      const updated = emergencies.find(e => e.id === selectedAlert.id);
+      if (updated && updated.status !== selectedAlert.status) {
+        setSelectedAlert(updated);
+      }
+    }
+  }, [emergencies]);
 
   const handleResolve = (alertId: string) => {
     resolveEmergency(alertId, resolutionNotes);

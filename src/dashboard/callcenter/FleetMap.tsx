@@ -46,7 +46,7 @@ export const FleetMap: React.FC<{
   const [directMsgText, setDirectMsgText] = useState<string>('');
   const [directMsgUrgent, setDirectMsgUrgent] = useState<boolean>(false);
 
-  // Status helper colors
+  // Status helper colors (Green = Libre, Red = Ocupado, Amber = En camino, Purple = A bordo)
   const getStatusColor = (status: DriverOperationalStatus) => {
     switch (status) {
       case 'libre': return '#10B981'; // Green
@@ -54,17 +54,17 @@ export const FleetMap: React.FC<{
       case 'asignado': return '#F59E0B'; // Amber
       case 'abordar': return '#8B5CF6'; // Purple
       case 'fuera':
-      default: return '#64748B'; // Slate
+      default: return '#EF4444'; // Red (Ocupado)
     }
   };
 
   const getStatusLabel = (status: DriverOperationalStatus) => {
     switch (status) {
-      case 'libre': return 'Libre / Disponible';
+      case 'libre': return 'Libre';
       case 'encamino': return 'En Camino al Pasajero';
       case 'asignado': return 'Asignado';
       case 'abordar': return 'Pasajero a Bordo';
-      default: return 'Fuera de Servicio';
+      default: return 'Ocupado';
     }
   };
 
@@ -175,9 +175,20 @@ export const FleetMap: React.FC<{
       const isSelected = selectedDriverId === driver.id || activeUnitDetail?.id === driver.id;
       const statusColor = getStatusColor(driver.current_status);
 
-      // Custom HTML Marker Pin with Eco Number and dynamic ring
+      // Custom HTML Marker Pin with Eco Number and clear status fill color
+      const markerBg =
+        driver.current_status === 'libre'
+          ? '#059669'
+          : driver.current_status === 'fuera'
+          ? '#DC2626'
+          : '#0F172A';
+      const markerTextColor =
+        driver.current_status === 'libre' || driver.current_status === 'fuera'
+          ? '#FFFFFF'
+          : '#FBBF24';
+
       const customHtml = `
-        <div class="relative group cursor-pointer" style="transform: translate(-50%, -50%);">
+        <div class="relative group cursor-pointer" style="width:36px; height:36px; display:flex; align-items:center; justify-content:center;">
           ${
             driver.current_status === 'libre'
               ? `<div class="absolute -inset-2 rounded-full bg-emerald-500/30 animate-ping pointer-events-none"></div>`
@@ -188,8 +199,8 @@ export const FleetMap: React.FC<{
               ? `<div class="absolute -inset-3 rounded-full border-2 border-amber-400 border-dashed animate-spin pointer-events-none"></div>`
               : ''
           }
-          <div class="relative flex items-center justify-center w-9 h-9 rounded-full bg-slate-950 border-2 shadow-2xl transition-transform hover:scale-110" style="border-color: ${statusColor};">
-            <span class="text-[10px] font-black tracking-tight text-amber-400 font-mono">
+          <div class="relative flex items-center justify-center w-9 h-9 rounded-full border-2 shadow-2xl transition-transform hover:scale-110" style="background-color: ${markerBg}; border-color: ${statusColor};">
+            <span class="text-[10px] font-black tracking-tight font-mono" style="color: ${markerTextColor};">
               ${driver.eco_number}
             </span>
           </div>
@@ -209,12 +220,13 @@ export const FleetMap: React.FC<{
 
       // Popup Content with direct message button inside the white bubble
       const msgBtnId = `popup-msg-btn-${driver.id}`;
+      const statusTextBadge = getStatusLabel(driver.current_status).toUpperCase();
       const popupHtml = `
         <div class="text-slate-900 font-sans p-1 text-xs min-w-[195px]">
           <div class="flex items-center justify-between font-black border-b pb-1 mb-1">
             <span class="text-amber-600 font-bold">Unidad Eco-${driver.eco_number}</span>
             <span class="text-[10px] px-1.5 py-0.5 rounded font-mono font-bold" style="background-color: ${statusColor}20; color: ${statusColor};">
-              ${driver.current_status.toUpperCase()}
+              ${statusTextBadge}
             </span>
           </div>
           <div class="font-bold text-slate-800">${driver.full_name}</div>
@@ -365,44 +377,51 @@ export const FleetMap: React.FC<{
     <div className="relative w-full h-full min-h-[460px] bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden select-none flex flex-col">
       {/* Top Search & Filter Bar */}
       <div className="absolute top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        {/* Filter Buttons */}
-        <div className="flex items-center gap-1 bg-slate-900/90 backdrop-blur-md p-1 rounded-xl border border-slate-800 text-xs shadow-xl pointer-events-auto">
-          <button
-            onClick={() => setFilterStatus('all')}
-            className={`px-2.5 py-1 rounded-lg font-bold transition ${
-              filterStatus === 'all' ? 'bg-amber-400 text-slate-950 shadow' : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            Todas ({drivers.length})
-          </button>
-          <button
-            onClick={() => setFilterStatus('libre')}
-            className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 transition ${
-              filterStatus === 'libre' ? 'bg-emerald-500 text-slate-950 shadow' : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            Libres ({drivers.filter(d => d.current_status === 'libre').length})
-          </button>
-          <button
-            onClick={() => setFilterStatus('ocupado')}
-            className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 transition ${
-              filterStatus === 'ocupado' ? 'bg-amber-500 text-slate-950 shadow' : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-amber-400" />
-            En Servicio ({drivers.filter(d => ['encamino', 'asignado', 'abordar'].includes(d.current_status)).length})
-          </button>
-          <button
-            onClick={() => setFilterStatus('fuera')}
-            className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 transition ${
-              filterStatus === 'fuera' ? 'bg-slate-700 text-white shadow' : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-slate-500" />
-            Fuera ({drivers.filter(d => d.current_status === 'fuera').length})
-          </button>
-        </div>
+        {/* Filter Buttons (Branch-Scoped) */}
+        {(() => {
+          const branchDrivers = drivers.filter(
+            d => !activeBranchId || activeBranchId === 'all' || d.branch_id === activeBranchId
+          );
+          return (
+            <div className="flex items-center gap-1 bg-slate-900/90 backdrop-blur-md p-1 rounded-xl border border-slate-800 text-xs shadow-xl pointer-events-auto">
+              <button
+                onClick={() => setFilterStatus('all')}
+                className={`px-2.5 py-1 rounded-lg font-bold transition ${
+                  filterStatus === 'all' ? 'bg-amber-400 text-slate-950 shadow' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Todas ({branchDrivers.length})
+              </button>
+              <button
+                onClick={() => setFilterStatus('libre')}
+                className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 transition ${
+                  filterStatus === 'libre' ? 'bg-emerald-500 text-slate-950 shadow' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                Libres ({branchDrivers.filter(d => d.current_status === 'libre').length})
+              </button>
+              <button
+                onClick={() => setFilterStatus('ocupado')}
+                className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 transition ${
+                  filterStatus === 'ocupado' ? 'bg-amber-500 text-slate-950 shadow' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+                En Servicio ({branchDrivers.filter(d => ['encamino', 'asignado', 'abordar'].includes(d.current_status)).length})
+              </button>
+              <button
+                onClick={() => setFilterStatus('fuera')}
+                className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 transition ${
+                  filterStatus === 'fuera' ? 'bg-red-600 text-white shadow' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-red-500" />
+                Ocupados ({branchDrivers.filter(d => d.current_status === 'fuera').length})
+              </button>
+            </div>
+          );
+        })()}
 
         {/* Live OpenStreetMap Geocoding Search */}
         <div className="relative pointer-events-auto">

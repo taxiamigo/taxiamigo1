@@ -939,3 +939,317 @@ export function downloadRonda3TestPlanPdf(): void {
   const doc = buildRonda3TestPlanPdf();
   doc.save('REPORTE_AJUSTES_RONDA3_Y_PLAN_DE_PRUEBAS_TAXI_AMIGO.pdf');
 }
+
+export function buildObservaciones3ReportPdf(): jsPDF {
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 13;
+  const contentWidth = pageWidth - margin * 2;
+  let y = 0;
+
+  const checkPageBreak = (neededHeight: number) => {
+    if (y + neededHeight > pageHeight - 17) {
+      doc.addPage();
+      y = 16;
+    }
+  };
+
+  // Header Banner
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, pageWidth, 40, 'F');
+  doc.setFillColor(245, 158, 11);
+  doc.rect(0, 40, pageWidth, 2.5, 'F');
+
+  doc.setFillColor(16, 185, 129);
+  doc.roundedRect(margin, 7.5, 92, 6, 1.5, 1.5, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.text('CIERRE OBSERVACIONES 3 - AJUSTES MENORES + PRUEBAS', margin + 3, 11.6);
+
+  doc.setFontSize(14);
+  doc.text('Taxi Amigo - Reporte de Ajustes (Observaciones 3)', margin, 21.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.4);
+  doc.setTextColor(203, 213, 225);
+  doc.text(
+    'Ajustes menores aplicados sin agregar funciones fuera de alcance   |   Supabase activo (sin migracion SQL)',
+    margin,
+    28.5
+  );
+  doc.setTextColor(251, 191, 36);
+  doc.text(
+    'Cache PWA renovada: taxi-amigo-v5   |   Incluye aclaraciones de alcance y plan rapido de verificacion',
+    margin,
+    34.5
+  );
+
+  y = 49;
+
+  const drawSectionHeader = (title: string, bgRgb: [number, number, number] = [15, 23, 42]) => {
+    checkPageBreak(13);
+    doc.setFillColor(bgRgb[0], bgRgb[1], bgRgb[2]);
+    doc.roundedRect(margin, y, contentWidth, 8, 1.5, 1.5, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.8);
+    doc.text(title, margin + 4, y + 5.4);
+    y += 11.5;
+  };
+
+  const drawCard = (
+    title: string,
+    badge: string,
+    badgeColor: [number, number, number],
+    items: { label?: string; text: string }[]
+  ) => {
+    doc.setFontSize(8.4);
+    let estimatedH = 11.5;
+    const processedItems: { label?: string; lines: string[] }[] = [];
+
+    for (const item of items) {
+      const prefix = item.label ? `${item.label} ` : '';
+      const lines = doc.splitTextToSize(`${prefix}${item.text}`, contentWidth - 10);
+      processedItems.push({ label: item.label, lines });
+      estimatedH += lines.length * 4 + 1.8;
+    }
+
+    checkPageBreak(estimatedH + 3.5);
+
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(margin, y, contentWidth, estimatedH, 2, 2, 'FD');
+
+    doc.setFillColor(badgeColor[0], badgeColor[1], badgeColor[2]);
+    doc.rect(margin, y + 1.5, 1.8, estimatedH - 3, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.2);
+    doc.setTextColor(15, 23, 42);
+    doc.text(title, margin + 5, y + 6.2);
+
+    const badgeWidth = doc.getTextWidth(badge) + 5.5;
+    doc.setFillColor(badgeColor[0], badgeColor[1], badgeColor[2]);
+    doc.roundedRect(margin + contentWidth - badgeWidth - 3.5, y + 2.2, badgeWidth, 5, 1.2, 1.2, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(6.9);
+    doc.text(badge, margin + contentWidth - badgeWidth - 0.8, y + 5.7);
+
+    let innerY = y + 11.2;
+    for (const pItem of processedItems) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.3);
+      doc.setTextColor(51, 65, 85);
+
+      for (let i = 0; i < pItem.lines.length; i++) {
+        const lineText = pItem.lines[i];
+        if (i === 0 && pItem.label) {
+          doc.setFont('helvetica', 'bold');
+          doc.setTextColor(15, 23, 42);
+          doc.text(pItem.label, margin + 5, innerY);
+          const labelW = doc.getTextWidth(`${pItem.label} `);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(51, 65, 85);
+          const rest = lineText.substring(pItem.label.length).trimStart();
+          doc.text(rest, margin + 5 + labelW, innerY);
+        } else {
+          doc.text(lineText, margin + 5, innerY);
+        }
+        innerY += 4;
+      }
+      innerY += 1.3;
+    }
+
+    y += estimatedH + 3.5;
+  };
+
+  drawSectionHeader('1. Ajustes Menores Aplicados (Observaciones 3)', [5, 150, 105]);
+
+  drawCard(
+    '1. Tono Continuo Tipo Alarma en Oferta de Viaje (Paso 1)',
+    'AJUSTE AUDIO',
+    [5, 150, 105],
+    [
+      {
+        label: 'Observacion:',
+        text: 'La alerta llegaba correctamente pero el sonido era corto y podia pasar desapercibido al conducir.',
+      },
+      {
+        label: 'Solucion:',
+        text: 'Se implemento un tono continuo tipo alarma con vibracion durante los 20 segundos de la oferta, que se corta al instante cuando el conductor pulsa Aceptar, Rechazar o vence el temporizador.',
+      },
+    ]
+  );
+
+  drawCard(
+    '2. Anclaje Exacto del Pin GPS al Hacer Zoom con Rueda (Paso 4)',
+    'CORRECCION BUG',
+    [124, 58, 237],
+    [
+      {
+        label: 'Observacion:',
+        text: 'Al hacer zoom con la rueda del mouse en el ajustador de Pin GPS, el marcador parecia desplazarse de la calle.',
+      },
+      {
+        label: 'Solucion:',
+        text: 'Se elimino el desplazamiento CSS duplicado sobre el ancla de Leaflet. Ahora la punta del pin permanece clavada exactamente en las mismas coordenadas en cualquier nivel de zoom.',
+      },
+    ]
+  );
+
+  drawCard(
+    '3. Botones LIBRE / OCUPADO, Cambio de Color y Bloqueo de Viajes',
+    'PWA + DESPACHO',
+    [217, 119, 6],
+    [
+      {
+        label: 'Observacion:',
+        text: 'Las etiquetas "Fuera de Servicio / Desconectar" eran confusas, la unidad no cambiaba de color y seguia recibiendo viajes.',
+      },
+      {
+        label: 'Solucion:',
+        text: 'Se cambiaron los botones a LIBRE (verde) y OCUPADO (rojo), cambiando tambien el color de la ficha y del circulo de la unidad en los mapas. Cuando la unidad esta en OCUPADO queda bloqueada para despacho automatico, manual/directo y recepcion en la app hasta volver a ponerse LIBRE.',
+      },
+    ]
+  );
+
+  drawCard(
+    '4. Alerta SOS en Vivo hacia la Central / Operadora (PC)',
+    'SOS REALTIME',
+    [220, 38, 38],
+    [
+      {
+        label: 'Observacion:',
+        text: 'Al activar SOS desde el celular, la alerta no notificaba en vivo a la Central de la operadora y mostraba direccion fija de CDMX.',
+      },
+      {
+        label: 'Solucion:',
+        text: 'Se conecto el boton SOS al canal Supabase Realtime (sos:alert / sos:resolved). Ahora suena sirena en la PC, aparece un banner rojo "ALERTA SOS EN VIVO" arriba del Call Center con boton a Monitor SOS y muestra las coordenadas GPS y plaza reales del conductor. Los avisos a otras unidades solo ocurren si la operadora decide despachar apoyo.',
+      },
+    ]
+  );
+
+  drawCard(
+    '5. Inicializacion Limpia del Taximetro Digital al Abordar',
+    'CORRECCION BUG',
+    [2, 132, 199],
+    [
+      {
+        label: 'Observacion:',
+        text: 'El taximetro arrancaba inflado sobre la tarifa estimada y con tiempo/distancia pre-cargados (02:00 / 2.4 km).',
+      },
+      {
+        label: 'Solucion:',
+        text: 'Se corrigio para iniciar en 00:00, 0.00 km y tarifa minima base ($35 MXN) con incremento gradual realista. La formula final (banderazo/km o tarifa fija) queda pendiente de definir en reunion, como sugirio el cliente.',
+      },
+    ]
+  );
+
+  drawSectionHeader('2. Aclaraciones de Alcance (Sin Desarrollo Fuera de Fase)', [180, 83, 9]);
+
+  drawCard(
+    'Puntos Fuera de Ajustes Menores (Para Evaluacion en Siguiente Etapa)',
+    'ALCANCE',
+    [180, 83, 9],
+    [
+      {
+        label: 'Alta y Baja de Sucursales (Paso 3):',
+        text: 'Las 3 plazas (Xalapa, Veracruz y Puebla) estan configuradas para esta fase. Un modulo administrativo autogestionable para crear/eliminar sucursales constituye una nueva funcion y puede cotizarse/agendarse en la siguiente etapa.',
+      },
+      {
+        label: 'Motor Configurable de Tarifas de Taximetro:',
+        text: 'Se deja abierto a la platica con el cliente para acordar si operaran con tarifa fija por zona o taximetro por banderazo/km antes de desarrollar configuradores adicionales.',
+      },
+    ]
+  );
+
+  drawSectionHeader('3. Plan Rapido de Verificacion (Re-Test)', [15, 23, 42]);
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: margin, right: margin },
+    head: [['ID', 'Que Probar', 'Resultado Esperado', 'Check']],
+    body: [
+      [
+        'V-01',
+        'Despachar viaje desde PC a Eco-10153 (LIBRE).',
+        'Suena alarma continua tipo ringtone y se corta al instante al pulsar Aceptar o Rechazar.',
+        '[ ] OK',
+      ],
+      [
+        'V-02',
+        'Abrir "Ajustar Pin GPS", ubicar esquina y usar rueda del mouse para zoom +/-.',
+        'El pin permanece fijo sobre la misma calle sin deslizarse.',
+        '[ ] OK',
+      ],
+      [
+        'V-03',
+        'En celular pulsar OCUPADO (rojo) e intentar asignar viaje desde PC.',
+        'Boton y circulo 10153 cambian a ROJO; Call Center bloquea asignacion [OCUPADO] hasta volver a LIBRE (verde).',
+        '[ ] OK',
+      ],
+      [
+        'V-04',
+        'En celular pulsar SOS -> Si, enviar SOS ahora con PC abierta en Call Center.',
+        'Suena sirena en PC, aparece banner rojo ALERTA SOS EN VIVO con ubicacion real y se abre en Monitor SOS.',
+        '[ ] OK',
+      ],
+      [
+        'V-05',
+        'Aceptar viaje en celular y pulsar "Llegue al origen (Abordar)".',
+        'Taximetro inicia limpio en 00:00, 0.00 km y $35 MXN base.',
+        '[ ] OK',
+      ],
+    ],
+    styles: {
+      font: 'helvetica',
+      fontSize: 7.9,
+      cellPadding: 2.5,
+      textColor: [30, 41, 59],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.2,
+    },
+    headStyles: {
+      fillColor: [15, 23, 42],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+    },
+    columnStyles: {
+      0: { cellWidth: 12, fontStyle: 'bold', halign: 'center' },
+      1: { cellWidth: 62 },
+      2: { cellWidth: 92 },
+      3: { cellWidth: 18, fontStyle: 'bold', halign: 'center' },
+    },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+  });
+
+  const totalPages = doc.getNumberOfPages();
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i);
+    doc.setDrawColor(226, 232, 240);
+    doc.line(margin, pageHeight - 11, pageWidth - margin, pageHeight - 11);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      'Taxi Amigo - Reporte de Ajustes Menores (Observaciones 3) y Verificacion',
+      margin,
+      pageHeight - 6.5
+    );
+    doc.text(`Pagina ${i} de ${totalPages}`, pageWidth - margin - 20, pageHeight - 6.5);
+  }
+
+  return doc;
+}
+
+export function downloadObservaciones3ReportPdf(): void {
+  const doc = buildObservaciones3ReportPdf();
+  doc.save('REPORTE_AJUSTES_OBSERVACIONES_3_TAXI_AMIGO.pdf');
+}

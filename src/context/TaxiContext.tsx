@@ -489,23 +489,20 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return Boolean(srvEco && drvEco && srvEco === drvEco);
   }, []);
 
-  // Helper to trigger incoming trip modal + siren + vibration idempotently
+  // Helper to trigger incoming trip modal + sustained alarm + vibration idempotently
   const triggerIncomingModalIfRelevant = useCallback((srv: Service) => {
     const drv = currentDriverRef.current;
     if (!drv) return;
     if (srv.status !== 'asignado') return;
+    // Strict rule: ONLY drivers in LIBRE status can receive incoming trip offers
+    if (drv.current_status !== 'libre') return;
     if (!isServiceForDriver(srv, drv)) return;
     if (dismissedServiceIdsRef.current.has(srv.id)) return;
     if (incomingServiceRef.current?.id === srv.id) return;
 
     setIncomingService(srv);
     setIncomingCountdown(20);
-    sounds.playTripAlert();
-    try {
-      if ('vibrate' in navigator) {
-        navigator.vibrate([500, 200, 500, 200, 500]);
-      }
-    } catch {}
+    sounds.startTripAlarmLoop();
   }, [isServiceForDriver]);
 
   // Broadcast instant dispatch event directly over Supabase Realtime channel (bypasses any DB latency)
@@ -634,6 +631,34 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
         triggerIncomingModalIfRelevant(assignedSrv);
       })
+      .on('broadcast', { event: 'sos:alert' }, ({ payload }) => {
+        if (!payload) return;
+        const incomingAlert = payload as EmergencyAlert;
+        setLastCloudSyncAt(new Date().toLocaleTimeString());
+        setEmergencies(prev => {
+          if (prev.some(e => e.id === incomingAlert.id)) return prev;
+          return [incomingAlert, ...prev];
+        });
+        // Sound alarm immediately on Central / Call Center / Admin / SOS Monitor
+        if (environmentRef.current !== 'pwa-driver') {
+          sounds.playSOSSiren();
+        }
+      })
+      .on('broadcast', { event: 'sos:resolved' }, ({ payload }) => {
+        if (!payload) return;
+        const { id, resolved_by, resolution_notes } = payload as {
+          id: string;
+          resolved_by?: string;
+          resolution_notes?: string;
+        };
+        setEmergencies(prev =>
+          prev.map(e =>
+            e.id === id
+              ? { ...e, status: 'resolved', resolved_by, resolution_notes }
+              : e
+          )
+        );
+      })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'drivers' },
@@ -748,9 +773,10 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => clearInterval(intervalId);
   }, [environment, syncWithSupabase]);
 
-  // Reactive Watcher: ANY unaccepted 'asignado' service for currentDriver immediately pops the 20s modal!
+  // Reactive Watcher: ANY unaccepted 'asignado' service for currentDriver (when LIBRE) immediately pops the 20s modal!
   useEffect(() => {
     if (!currentDriver || environment !== 'pwa-driver') return;
+    if (currentDriver.current_status !== 'libre') return;
     const assignedPending = services.find(
       s =>
         s.status === 'asignado' &&
@@ -761,6 +787,18 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       triggerIncomingModalIfRelevant(assignedPending);
     }
   }, [services, currentDriver, environment, incomingService, isServiceForDriver, triggerIncomingModalIfRelevant]);
+
+  // Ensure looping trip alarm always stops whenever modal closes or component unmounts
+  useEffect(() => {
+    if (!incomingService) {
+      sounds.stopTripAlarmLoop();
+    }
+    return () => {
+      if (!incomingServiceRef.current) {
+        sounds.stopTripAlarmLoop();
+      }
+    };
+  }, [incomingService]);
 
   const setCustomUser = useCallback((user: AuthUser | null) => {
     if (user) {
@@ -805,6 +843,7 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
               supabaseService.upsertServiceInCloud(reverted);
             }
             setIncomingService(null);
+            sounds.stopTripAlarmLoop();
             return 20;
           }
           return prev - 1;
@@ -955,6 +994,7 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setDrivers(prev => prev.map(d => (d.id === currentDriver.id ? updatedDriver : d)));
     supabaseService.upsertDriverInCloud(updatedDriver);
 
+    sounds.stopTripAlarmLoop();
     setIncomingService(null);
     sounds.playSuccess();
   }, [incomingService, currentDriver]);
@@ -962,6 +1002,7 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Driver rejects incoming ride
   const rejectIncomingService = useCallback(() => {
     if (!incomingService) return;
+    sounds.stopTripAlarmLoop();
     dismissedServiceIdsRef.current.add(incomingService.id);
     const updatedService: Service = {
       ...incomingService,
@@ -1131,7 +1172,13 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const assignedDriver =
       data.assignDriverId && data.assignDriverId !== 'auto'
-        ? drivers.find(d => (d.id === data.assignDriverId || d.eco_number === data.assignDriverId) && d.balance_days > 0 && !d.is_locked)
+        ? drivers.find(
+            d =>
+              (d.id === data.assignDriverId || d.eco_number === data.assignDriverId) &&
+              d.current_status === 'libre' &&
+              d.balance_days > 0 &&
+              !d.is_locked
+          )
         : undefined;
 
     const newService: Service = {
@@ -1251,6 +1298,12 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
         message: `La unidad Eco-${targetDriver.eco_number} se encuentra BLOQUEADA por falta de saldo operativo (0 días).` 
       };
     }
+    if (targetDriver.current_status !== 'libre') {
+      return {
+        success: false,
+        message: `La unidad Eco-${targetDriver.eco_number} se encuentra en estatus OCUPADO y no puede recibir servicios hasta ponerse LIBRE.`,
+      };
+    }
 
     const targetService = serviceOverride || services.find(s => s.id === serviceId);
     if (!targetService) {
@@ -1365,9 +1418,14 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
     sounds.playTap();
   }, []);
 
-  // Driver SOS trigger
+  // Driver SOS trigger (broadcasts immediately to Central PC / Call Center / SOS Monitor via Supabase Realtime)
   const triggerDriverSOS = useCallback((notes?: string) => {
     if (!currentDriver) return;
+
+    const sosLat = userLocation?.lat ?? currentDriver.current_lat;
+    const sosLng = userLocation?.lng ?? currentDriver.current_lng;
+    const branchObj = branches.find(b => b.id === currentDriver.branch_id);
+    const branchLabel = branchObj ? `${branchObj.name}, ${branchObj.state}` : 'Ubicación GPS en Vivo';
 
     const newAlert: EmergencyAlert = {
       id: `sos-${Date.now()}`,
@@ -1376,9 +1434,9 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
       eco_number: currentDriver.eco_number,
       driver_phone: currentDriver.phone,
       vehicle_info: currentDriver.vehicle_info || 'Taxi Amigo Oficial',
-      lat: currentDriver.current_lat,
-      lng: currentDriver.current_lng,
-      location_address: 'Av. Insurgentes Sur esq. Paseo de la Reforma (GPS en Vivo)',
+      lat: sosLat,
+      lng: sosLng,
+      location_address: `${branchLabel} (GPS: ${sosLat.toFixed(5)}, ${sosLng.toFixed(5)})`,
       timestamp: new Date().toISOString(),
       status: 'active',
       battery_level: 84,
@@ -1387,20 +1445,45 @@ export const TaxiProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     setEmergencies(prev => [newAlert, ...prev]);
     sounds.playSOSSiren();
-  }, [currentDriver]);
+
+    // Broadcast live SOS alert directly to Central / Operadora over Supabase Realtime
+    const ch = realtimeChannelRef.current;
+    if (ch) {
+      try {
+        ch.send({
+          type: 'broadcast',
+          event: 'sos:alert',
+          payload: newAlert,
+        });
+      } catch (e) {
+        console.warn('Supabase SOS broadcast warning:', e);
+      }
+    }
+  }, [currentDriver, userLocation, branches]);
 
   const resolveEmergency = useCallback((emergencyId: string, resolutionNotes: string) => {
+    const resolvedBy = currentUser?.name || 'Operador Central';
     setEmergencies(prev => prev.map(e => {
       if (e.id === emergencyId) {
         return {
           ...e,
           status: 'resolved',
-          resolved_by: currentUser?.name || 'Operador Central',
+          resolved_by: resolvedBy,
           resolution_notes: resolutionNotes,
         };
       }
       return e;
     }));
+    const ch = realtimeChannelRef.current;
+    if (ch) {
+      try {
+        ch.send({
+          type: 'broadcast',
+          event: 'sos:resolved',
+          payload: { id: emergencyId, resolved_by: resolvedBy, resolution_notes: resolutionNotes },
+        });
+      } catch {}
+    }
     sounds.playTap();
   }, [currentUser]);
 

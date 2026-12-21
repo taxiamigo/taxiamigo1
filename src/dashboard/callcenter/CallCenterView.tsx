@@ -25,7 +25,8 @@ import {
   History,
   Building2,
   Phone,
-  Crosshair
+  Crosshair,
+  AlertTriangle
 } from 'lucide-react';
 import { useTaxi } from '../../context/TaxiContext';
 import { FleetMap } from './FleetMap';
@@ -54,7 +55,10 @@ export const CallCenterView: React.FC = () => {
     syncWithSupabase,
     lastCloudSyncAt,
     isSupabaseOnline,
-    updateFrequentAddressCoords
+    updateFrequentAddressCoords,
+    emergencies,
+    activeSOSCount,
+    setEnvironment
   } = useTaxi();
 
   // Form State
@@ -312,8 +316,42 @@ export const CallCenterView: React.FC = () => {
   const activeServices = branchFilteredServices.filter(s => ['en_camino', 'a_bordo'].includes(s.status));
   const scheduledServices = branchFilteredServices.filter(s => s.status === 'agendado');
 
+  const activeSOSEmergency = emergencies.find(e => e.status === 'active') || null;
+
   return (
     <div className="w-full max-w-7xl mx-auto px-4 py-6 space-y-4">
+      {/* Live SOS Alert Banner for Call Center Operator */}
+      {activeSOSCount > 0 && activeSOSEmergency && (
+        <div className="bg-red-950/95 border-2 border-red-500 rounded-2xl p-4 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in duration-200">
+          <div className="flex items-start sm:items-center gap-3 text-left">
+            <div className="w-11 h-11 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0 animate-pulse shadow-lg shadow-red-600/40">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-black uppercase tracking-wider text-red-200">
+                  ALERTA SOS EN VIVO ({activeSOSCount})
+                </span>
+                <span className="px-2 py-0.5 rounded bg-red-600 text-white font-mono font-black text-xs">
+                  Eco-{activeSOSEmergency.eco_number}
+                </span>
+                <span className="text-xs font-bold text-white">{activeSOSEmergency.driver_name}</span>
+              </div>
+              <p className="text-xs text-red-100/90 mt-0.5">
+                {activeSOSEmergency.location_address} · {activeSOSEmergency.notes}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEnvironment('sos-monitor')}
+            className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs uppercase tracking-wider shadow-lg shrink-0 transition cursor-pointer whitespace-nowrap"
+          >
+            Atender en Monitor SOS
+          </button>
+        </div>
+      )}
+
       {/* Top Header & Simulation Trigger Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/90 border border-slate-800 p-4 rounded-3xl shadow-xl">
         <div className="flex items-center gap-3">
@@ -789,11 +827,16 @@ export const CallCenterView: React.FC = () => {
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-amber-300 focus:outline-none focus:border-amber-400 font-mono"
                   >
                     <option value="auto">⚡ Despacho Inteligente (Auto-asignación satelital)</option>
-                    {branchFilteredDrivers.map(d => (
-                      <option key={d.id} value={d.id} disabled={d.balance_days <= 0 || d.is_locked}>
-                        Eco-{d.eco_number} • {d.full_name} [{d.current_status.toUpperCase()}] {d.balance_days <= 0 ? '(0 Días - BLOQUEADO)' : `(${d.balance_days} días)`}
-                      </option>
-                    ))}
+                    {branchFilteredDrivers.map(d => {
+                      const isBlocked = d.balance_days <= 0 || d.is_locked;
+                      const isOccupied = d.current_status !== 'libre';
+                      const statusLabel = d.current_status === 'libre' ? 'LIBRE' : 'OCUPADO';
+                      return (
+                        <option key={d.id} value={d.id} disabled={isBlocked || isOccupied}>
+                          Eco-{d.eco_number} • {d.full_name} [{statusLabel}] {isBlocked ? '(0 Días - BLOQUEADO)' : isOccupied ? '(No disponible)' : `(${d.balance_days} días)`}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               </div>
@@ -892,15 +935,20 @@ export const CallCenterView: React.FC = () => {
                           className="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 font-mono w-full focus:outline-none focus:border-amber-400"
                         >
                           <option value="">-- Asignar Unidad Manualmente --</option>
-                          {branchFilteredDrivers.map(d => (
-                            <option 
-                              key={d.id} 
-                              value={d.id}
-                              disabled={d.balance_days <= 0 || d.is_locked}
-                            >
-                              Eco-{d.eco_number} • {d.full_name} [{d.current_status.toUpperCase()}] {d.balance_days <= 0 ? '❌ Bloqueado' : `✅ ${d.balance_days}d`}
-                            </option>
-                          ))}
+                          {branchFilteredDrivers.map(d => {
+                            const isBlocked = d.balance_days <= 0 || d.is_locked;
+                            const isOccupied = d.current_status !== 'libre';
+                            const statusLabel = d.current_status === 'libre' ? 'LIBRE' : 'OCUPADO';
+                            return (
+                              <option 
+                                key={d.id} 
+                                value={d.id}
+                                disabled={isBlocked || isOccupied}
+                              >
+                                Eco-{d.eco_number} • {d.full_name} [{statusLabel}] {isBlocked ? 'Bloqueado (0d)' : isOccupied ? 'Ocupado' : `${d.balance_days}d`}
+                              </option>
+                            );
+                          })}
                         </select>
                       </div>
 

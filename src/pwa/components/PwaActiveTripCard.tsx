@@ -21,36 +21,39 @@ import { Service } from '../../types';
 export const PwaActiveTripCard: React.FC = () => {
   const { activeTrip, advanceTripStatus, finishTrip } = useTaxi();
   
-  // Taximeter State for "Pasajero a bordo" state
-  const [tripSeconds, setTripSeconds] = useState<number>(120);
-  const [tripDistanceKm, setTripDistanceKm] = useState<number>(2.4);
-  const [calculatedFare, setCalculatedFare] = useState<number>(0);
+  // Taximeter State for "Pasajero a bordo" state (starts cleanly from 00:00, 0.00 km, and base minimum fare)
+  const BASE_MINIMUM_FARE = 35;
+  const [tripSeconds, setTripSeconds] = useState<number>(0);
+  const [tripDistanceKm, setTripDistanceKm] = useState<number>(0);
+  const [calculatedFare, setCalculatedFare] = useState<number>(BASE_MINIMUM_FARE);
 
   // Finishing Trip State
   const [isFinishing, setIsFinishing] = useState<boolean>(false);
-  const [finalFareInput, setFinalFareInput] = useState<number>(80);
+  const [finalFareInput, setFinalFareInput] = useState<number>(BASE_MINIMUM_FARE);
   const [paymentMethod, setPaymentMethod] = useState<'Efectivo' | 'Transferencia' | 'Tarjeta'>('Efectivo');
   const [rating, setRating] = useState<number>(5);
 
   useEffect(() => {
     if (activeTrip) {
-      setFinalFareInput(activeTrip.fare_estimated || 75);
-      setCalculatedFare(activeTrip.fare_estimated || 75);
+      setTripSeconds(0);
+      setTripDistanceKm(0);
+      setCalculatedFare(BASE_MINIMUM_FARE);
+      setFinalFareInput(activeTrip.fare_estimated || BASE_MINIMUM_FARE);
     }
-  }, [activeTrip]);
+  }, [activeTrip?.id, activeTrip?.status]);
 
-  // Taximeter live counter during "a_bordo" status
+  // Taximeter live counter during "a_bordo" status (gradual increment from base fare)
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval>;
     if (activeTrip && activeTrip.status === 'a_bordo' && !isFinishing) {
       interval = setInterval(() => {
         setTripSeconds(prev => prev + 1);
-        setTripDistanceKm(prev => +(prev + 0.02).toFixed(2));
-        setCalculatedFare(prev => +(prev + 0.25).toFixed(2));
+        setTripDistanceKm(prev => +(prev + 0.008).toFixed(2));
+        setCalculatedFare(prev => +(prev + 0.06).toFixed(2));
       }, 1000);
     }
     return () => clearInterval(interval);
-  }, [activeTrip, isFinishing]);
+  }, [activeTrip?.id, activeTrip?.status, isFinishing]);
 
   if (!activeTrip) return null;
 

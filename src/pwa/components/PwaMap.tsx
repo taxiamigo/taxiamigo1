@@ -41,15 +41,41 @@ export const PwaMap: React.FC = () => {
   const [simulatedLng, setSimulatedLng] = useState<number>(userLocation?.lng || currentDriver?.current_lng || -99.1332);
   const [isFollowing, setIsFollowing] = useState<boolean>(true);
 
-  // Status color helper
-  const getStatusColor = () => {
+  // Status color helper (Green = Libre, Red = Ocupado, Amber = En camino, Purple = A bordo)
+  const getStatusVisual = () => {
     switch (currentDriver?.current_status) {
-      case 'libre': return '#10B981';
+      case 'libre':
+        return { ring: '#10B981', bg: '#059669', text: '#FFFFFF', pulse: 'bg-emerald-500/35' };
       case 'encamino':
-      case 'asignado': return '#F59E0B';
-      case 'abordar': return '#8B5CF6';
-      default: return '#64748B';
+      case 'asignado':
+        return { ring: '#F59E0B', bg: '#D97706', text: '#0F172A', pulse: 'bg-amber-400/30' };
+      case 'abordar':
+        return { ring: '#A855F7', bg: '#7E22CE', text: '#FFFFFF', pulse: 'bg-purple-500/30' };
+      default:
+        return { ring: '#EF4444', bg: '#DC2626', text: '#FFFFFF', pulse: '' };
     }
+  };
+
+  const buildDriverIcon = () => {
+    const vis = getStatusVisual();
+    const driverIconHtml = `
+      <div class="relative group" style="width:44px; height:44px; display:flex; align-items:center; justify-content:center;">
+        ${vis.pulse ? `<div class="absolute -inset-2 rounded-full ${vis.pulse} animate-ping pointer-events-none"></div>` : ''}
+        <div class="relative flex items-center justify-center w-11 h-11 rounded-full border-2 border-white shadow-2xl" style="background-color: ${vis.bg}; box-shadow: 0 0 0 3px ${vis.ring}66;">
+          <span class="text-[11px] font-black font-mono tracking-tight" style="color: ${vis.text};">
+            ${currentDriver?.eco_number || '14'}
+          </span>
+        </div>
+        <div class="absolute -top-2 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-b-[8px]" style="border-b-color: ${vis.ring};"></div>
+      </div>
+    `;
+
+    return L.divIcon({
+      className: 'driver-pwa-marker',
+      html: driverIconHtml,
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+    });
   };
 
   // Initialize Leaflet Map
@@ -81,27 +107,7 @@ export const PwaMap: React.FC = () => {
     const tripMarkers = L.layerGroup().addTo(map);
     tripMarkersRef.current = tripMarkers;
 
-    // Create Driver Marker Icon
-    const driverIconHtml = `
-      <div class="relative group" style="transform: translate(-50%, -50%);">
-        <div class="absolute -inset-3 rounded-full bg-amber-400/25 animate-ping pointer-events-none"></div>
-        <div class="relative flex items-center justify-center w-11 h-11 rounded-full bg-slate-950 border-3 shadow-2xl" style="border-color: ${getStatusColor()};">
-          <span class="text-xs font-black text-amber-400 font-mono tracking-tight">
-            ${currentDriver?.eco_number || '14'}
-          </span>
-        </div>
-        <div class="absolute -top-1.5 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-b-[8px]" style="border-b-color: ${getStatusColor()};"></div>
-      </div>
-    `;
-
-    const customDriverIcon = L.divIcon({
-      className: 'driver-pwa-marker',
-      html: driverIconHtml,
-      iconSize: [44, 44],
-      iconAnchor: [22, 22],
-    });
-
-    const driverMarker = L.marker([initialLat, initialLng], { icon: customDriverIcon }).addTo(map);
+    const driverMarker = L.marker([initialLat, initialLng], { icon: buildDriverIcon() }).addTo(map);
     driverMarkerRef.current = driverMarker;
 
     mapInstanceRef.current = map;
@@ -120,6 +126,13 @@ export const PwaMap: React.FC = () => {
       mapInstanceRef.current = null;
     };
   }, []);
+
+  // Dynamically update unit marker color/label when status changes (LIBRE green vs OCUPADO red)
+  useEffect(() => {
+    if (driverMarkerRef.current) {
+      driverMarkerRef.current.setIcon(buildDriverIcon());
+    }
+  }, [currentDriver?.current_status, currentDriver?.eco_number]);
 
   // Update map when real userLocation arrives
   useEffect(() => {
