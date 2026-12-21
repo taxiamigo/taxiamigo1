@@ -18,7 +18,7 @@ import { EmergencyAlert, Driver } from '../../types';
 import { SOSMapView } from './SOSMapView';
 
 export const SOSMonitorView: React.FC = () => {
-  const { emergencies, resolveEmergency, triggerDriverSOS, drivers, sendInternalMessage } = useTaxi();
+  const { isPilotMode, emergencies, resolveEmergency, triggerDriverSOS, drivers, sendInternalMessage } = useTaxi();
   const [selectedAlert, setSelectedAlert] = useState<EmergencyAlert | null>(emergencies[0] || null);
   const [resolutionNotes, setResolutionNotes] = useState('Unidad de apoyo contactó a patrulla de sector. Conductor fuera de peligro.');
   const [dispatchToast, setDispatchToast] = useState<string | null>(null);
@@ -79,14 +79,16 @@ export const SOSMonitorView: React.FC = () => {
           </div>
         </div>
 
-        {/* Test Simulator Button */}
-        <button
-          onClick={() => triggerDriverSOS('Simulación de Alerta SOS para prueba de Central')}
-          className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-red-600/30 transition active:scale-95 flex items-center gap-2"
-        >
-          <AlertTriangle className="w-4 h-4" />
-          <span>Simular Alerta de Auxilio</span>
-        </button>
+        {/* Test Simulator Button (hidden in Pilot Mode) */}
+        {!isPilotMode && (
+          <button
+            onClick={() => triggerDriverSOS('Simulación de Alerta SOS para prueba de Central')}
+            className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-red-600/30 transition active:scale-95 flex items-center gap-2"
+          >
+            <AlertTriangle className="w-4 h-4" />
+            <span>Simular Alerta de Auxilio</span>
+          </button>
+        )}
       </div>
 
       {dispatchToast && (

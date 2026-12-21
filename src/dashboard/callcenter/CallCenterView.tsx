@@ -58,7 +58,8 @@ export const CallCenterView: React.FC = () => {
     updateFrequentAddressCoords,
     emergencies,
     activeSOSCount,
-    setEnvironment
+    setEnvironment,
+    isPilotMode
   } = useTaxi();
 
   // Form State
@@ -70,7 +71,7 @@ export const CallCenterView: React.FC = () => {
   const [originBetween, setOriginBetween] = useState('');
   const [destinationAddress, setDestinationAddress] = useState('');
   const [destinationCoords, setDestinationCoords] = useState<{ lat: number; lng: number } | undefined>(undefined);
-  const [zone, setZone] = useState('Centro - Juárez / Cuauhtémoc');
+  const [zone, setZone] = useState('Centro');
   const [fareEstimated, setFareEstimated] = useState<number>(75);
   const [notes, setNotes] = useState('');
   const [requiresAC, setRequiresAC] = useState(false);
@@ -232,7 +233,7 @@ export const CallCenterView: React.FC = () => {
       setOriginCoords(item.coords);
     }
     setPinAdjustedManually(false);
-    setZone('Centro - Juárez / Cuauhtémoc');
+    setZone('Centro');
     setFareEstimated(85);
     if (item.reference) setNotes(item.reference);
   };
@@ -387,13 +388,15 @@ export const CallCenterView: React.FC = () => {
             <span>Sincronizar Nube</span>
           </button>
 
-          <button
-            onClick={simulateNewCustomerCall}
-            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-400/40 text-xs font-bold transition flex items-center gap-1.5 shadow"
-          >
-            <PhoneCall className="w-4 h-4 animate-bounce" />
-            <span>Simular Llamada Entrante</span>
-          </button>
+          {!isPilotMode && (
+            <button
+              onClick={simulateNewCustomerCall}
+              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-400/40 text-xs font-bold transition flex items-center gap-1.5 shadow"
+            >
+              <PhoneCall className="w-4 h-4 animate-bounce" />
+              <span>Simular Llamada Entrante</span>
+            </button>
+          )}
 
           <button
             onClick={() => setBroadcastModalOpen(true)}
@@ -717,7 +720,7 @@ export const CallCenterView: React.FC = () => {
                       handleSearchDestOSM();
                     }
                   }}
-                  placeholder="Ej. Terminal 2 Aeropuerto CDMX"
+                  placeholder="Ej. Terminal CAXA Xalapa / Central de Autobuses"
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
                 />
 
@@ -751,13 +754,14 @@ export const CallCenterView: React.FC = () => {
                     onChange={e => setZone(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
                   >
-                    <option value="Centro - Juárez / Cuauhtémoc">Centro - Juárez</option>
-                    <option value="Roma - Condesa">Roma - Condesa</option>
-                    <option value="Polanco - Anzures">Polanco - Anzures</option>
-                    <option value="Del Valle - Narvarte">Del Valle - Narvarte</option>
-                    <option value="Coyoacán - Sur">Coyoacán - Sur</option>
-                    <option value="Aeropuerto T1 / T2">Aeropuerto T1 / T2</option>
-                    <option value="Santa Fe - Cuajimalpa">Santa Fe</option>
+                    <option value="Centro">Centro / Primer Cuadro</option>
+                    <option value="Zona Norte">Zona Norte</option>
+                    <option value="Zona Sur">Zona Sur</option>
+                    <option value="Zona Oriente / Central Autobuses">Zona Oriente / Centrales (CAXA / CAPU)</option>
+                    <option value="Zona Poniente / Hospitales">Zona Poniente / Hospitales</option>
+                    <option value="Plazas y Zona Comercial">Plazas y Zona Comercial</option>
+                    <option value="Puerto / Boca del Río">Puerto / Boca del Río</option>
+                    <option value="Aeropuerto / Foráneo">Aeropuerto / Foráneo</option>
                   </select>
                 </div>
 

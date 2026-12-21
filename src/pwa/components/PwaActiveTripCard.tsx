@@ -70,8 +70,29 @@ export const PwaActiveTripCard: React.FC = () => {
   };
 
   const handleOpenMaps = () => {
-    const query = encodeURIComponent(`${activeTrip.origin_address}, CDMX`);
-    window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, '_blank');
+    const isHeadingToPickup = activeTrip.status === 'en_camino';
+    const targetCoords = isHeadingToPickup
+      ? activeTrip.origin_coords
+      : activeTrip.destination_coords;
+
+    if (targetCoords && Number.isFinite(targetCoords.lat) && Number.isFinite(targetCoords.lng)) {
+      window.open(
+        `https://www.google.com/maps/dir/?api=1&destination=${targetCoords.lat},${targetCoords.lng}&travelmode=driving`,
+        '_blank',
+        'noopener,noreferrer'
+      );
+      return;
+    }
+
+    const fallbackAddress = isHeadingToPickup
+      ? activeTrip.origin_address
+      : activeTrip.destination_address || activeTrip.origin_address;
+    const query = encodeURIComponent(fallbackAddress);
+    window.open(
+      `https://www.google.com/maps/dir/?api=1&destination=${query}&travelmode=driving`,
+      '_blank',
+      'noopener,noreferrer'
+    );
   };
 
   const handleCompletePayment = () => {
@@ -173,7 +194,7 @@ export const PwaActiveTripCard: React.FC = () => {
               className="min-h-[44px] py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition flex items-center justify-center gap-1.5 border border-slate-700"
             >
               <Navigation className="w-4 h-4 text-amber-400" />
-              <span>Navegar GPS</span>
+              <span>{activeTrip.status === 'en_camino' ? 'Navegar al Origen' : 'Navegar al Destino'}</span>
             </button>
 
             <button

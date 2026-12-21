@@ -16,7 +16,8 @@ import { PwaAuthModal } from './components/PwaAuthModal';
 import { PwaUrgentMessageBanner } from './components/PwaUrgentMessageBanner';
 
 export const PwaRoot: React.FC = () => {
-  const { isMobileSimulator, simulateIncomingTripForCurrentDriver, activeTrip, currentDriver } = useTaxi();
+  const { isPilotMode, isMobileSimulator, activeTrip, currentDriver, logout } = useTaxi();
+  const showSimulatorBezel = isMobileSimulator && !isPilotMode;
 
   // Modal States
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -28,17 +29,17 @@ export const PwaRoot: React.FC = () => {
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   return (
-    <div className={`w-full flex-1 flex items-center justify-center ${isMobileSimulator ? 'sm:py-6 p-0' : 'p-0'}`}>
+    <div className={`w-full flex-1 flex items-center justify-center ${showSimulatorBezel ? 'sm:py-6 p-0' : 'p-0'}`}>
       {/* Mobile Device Frame Container (Desktop Simulator vs Real Mobile edge-to-edge) */}
       <div 
         className={`w-full ${
-          isMobileSimulator 
+          showSimulatorBezel 
             ? 'h-[100dvh] sm:h-[840px] sm:max-w-[412px] sm:rounded-[44px] sm:border-[10px] sm:border-slate-900 sm:shadow-2xl sm:shadow-black/80 sm:ring-1 sm:ring-slate-800' 
             : 'w-full h-[calc(100vh-64px)]'
         } bg-slate-950 flex flex-col relative overflow-hidden select-none`}
       >
-        {/* Mobile Device Speaker Notch & Status Bar (Only shown on Desktop simulator when screen >= sm) */}
-        {isMobileSimulator && (
+        {/* Mobile Device Speaker Notch & Status Bar (Only shown when simulator bezel is active) */}
+        {showSimulatorBezel && (
           <div className="hidden sm:flex w-full bg-slate-950 pt-2 px-6 items-center justify-between text-[10px] text-slate-400 font-mono z-30 select-none">
             <div className="font-bold text-white">9:41</div>
             <div className="w-24 h-4 bg-slate-900 rounded-full mx-auto" />
@@ -84,21 +85,31 @@ export const PwaRoot: React.FC = () => {
                 Tu unidad se encuentra suspendida de la recepción de viajes satelitales y radiofrecuencia por saldo agotado. Favor de acudir a Central para recargar.
               </p>
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAuthModalOpen(true)}
-                  className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200"
-                >
-                  Cambiar Unidad
-                </button>
+                {isPilotMode ? (
+                  <button
+                    type="button"
+                    onClick={logout}
+                    className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200"
+                  >
+                    Cerrar Sesión
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAuthModalOpen(true)}
+                    className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200"
+                  >
+                    Cambiar Unidad
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
-                    alert('Central Taxi Amigo: Tel. 55-5555-2644 (AMIGO) • Horario de caja: 24 Horas');
+                    alert('Central Taxi Amigo: Comunícate con tu sucursal para recargar saldo de servicio.');
                   }}
                   className="py-2 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-black text-white uppercase shadow"
                 >
-                  Llamar Central
+                  Contactar Central
                 </button>
               </div>
             </div>

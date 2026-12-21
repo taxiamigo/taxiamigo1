@@ -35,10 +35,13 @@ export const PwaMap: React.FC = () => {
   const tripMarkersRef = useRef<L.LayerGroup | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
 
+  const hasCenteredInitialRef = useRef<boolean>(false);
+  const lastFittedTripKeyRef = useRef<string | null>(null);
+
   const [tileMode, setTileMode] = useState<'dark' | 'osm' | 'hot'>('dark');
   const [routeInfo, setRouteInfo] = useState<RouteInfo | null>(null);
-  const [simulatedLat, setSimulatedLat] = useState<number>(userLocation?.lat || currentDriver?.current_lat || 19.4326);
-  const [simulatedLng, setSimulatedLng] = useState<number>(userLocation?.lng || currentDriver?.current_lng || -99.1332);
+  const [currentLat, setCurrentLat] = useState<number>(userLocation?.lat || currentDriver?.current_lat || 19.5438);
+  const [currentLng, setCurrentLng] = useState<number>(userLocation?.lng || currentDriver?.current_lng || -96.9102);
   const [isFollowing, setIsFollowing] = useState<boolean>(true);
 
   // Status color helper (Green = Libre, Red = Ocupado, Amber = En camino, Purple = A bordo)
@@ -82,8 +85,8 @@ export const PwaMap: React.FC = () => {
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
-    const initialLat = userLocation?.lat || currentDriver?.current_lat || 19.4326;
-    const initialLng = userLocation?.lng || currentDriver?.current_lng || -99.1332;
+    const initialLat = userLocation?.lat || currentDriver?.current_lat || 19.5438;
+    const initialLng = userLocation?.lng || currentDriver?.current_lng || -96.9102;
 
     const map = L.map(mapContainerRef.current, {
       center: [initialLat, initialLng],
@@ -134,36 +137,45 @@ export const PwaMap: React.FC = () => {
     }
   }, [currentDriver?.current_status, currentDriver?.eco_number]);
 
-  // Update map when real userLocation arrives
+  // Update map smoothly when real userLocation or driver position updates (no artificial jitter)
   useEffect(() => {
-    if (userLocation && mapInstanceRef.current) {
-      setSimulatedLat(userLocation.lat);
-      setSimulatedLng(userLocation.lng);
+    const nextLat = userLocation?.lat ?? currentDriver?.current_lat;
+    const nextLng = userLocation?.lng ?? currentDriver?.current_lng;
+    if (nextLat === undefined || nextLng === undefined) return;
 
-      if (driverMarkerRef.current) {
-        driverMarkerRef.current.setLatLng([userLocation.lat, userLocation.lng]);
-      }
+    setCurrentLat(nextLat);
+    setCurrentLng(nextLng);
 
-      if (accuracyCircleRef.current) {
-        mapInstanceRef.current.removeLayer(accuracyCircleRef.current);
-      }
+    if (!mapInstanceRef.current) return;
 
-      // Add accuracy circle
-      if (userLocation.accuracy && userLocation.accuracy < 2000) {
-        const circle = L.circle([userLocation.lat, userLocation.lng], {
-          radius: Math.max(15, userLocation.accuracy),
-          color: '#10B981',
-          fillColor: '#10B981',
-          fillOpacity: 0.12,
-          weight: 1,
-          dashArray: '4, 4',
-        }).addTo(mapInstanceRef.current);
-        accuracyCircleRef.current = circle;
-      }
-
-      mapInstanceRef.current.flyTo([userLocation.lat, userLocation.lng], 16, { duration: 1.2 });
+    if (driverMarkerRef.current) {
+      driverMarkerRef.current.setLatLng([nextLat, nextLng]);
     }
-  }, [userLocation]);
+
+    if (accuracyCircleRef.current) {
+      mapInstanceRef.current.removeLayer(accuracyCircleRef.current);
+      accuracyCircleRef.current = null;
+    }
+
+    if (userLocation?.accuracy && userLocation.accuracy < 2000) {
+      const circle = L.circle([nextLat, nextLng], {
+        radius: Math.max(15, userLocation.accuracy),
+        color: '#10B981',
+        fillColor: '#10B981',
+        fillOpacity: 0.12,
+        weight: 1,
+        dashArray: '4, 4',
+      }).addTo(mapInstanceRef.current);
+      accuracyCircleRef.current = circle;
+    }
+
+    if (!hasCenteredInitialRef.current && userLocation) {
+      hasCenteredInitialRef.current = true;
+      mapInstanceRef.current.flyTo([nextLat, nextLng], 16, { duration: 1.0 });
+    } else if (isFollowing) {
+      mapInstanceRef.current.panTo([nextLat, nextLng], { animate: true, duration: 0.5 });
+    }
+  }, [userLocation, currentDriver?.current_lat, currentDriver?.current_lng, isFollowing]);
 
   // Update Tile Layer when tileMode changes
   useEffect(() => {
@@ -179,33 +191,7 @@ export const PwaMap: React.FC = () => {
     }
   }, [tileMode]);
 
-  // Jitter simulation only if user location is static, keeps marker alive
-  useEffect(() => {
-    const baseLat = userLocation?.lat || currentDriver?.current_lat || 19.4326;
-    const baseLng = userLocation?.lng || currentDriver?.current_lng || -99.1332;
-
-    const interval = setInterval(() => {
-      const deltaLat = Math.sin(Date.now() / 4000) * 0.00015;
-      const deltaLng = Math.cos(Date.now() / 4000) * 0.00015;
-      const newLat = baseLat + deltaLat;
-      const newLng = baseLng + deltaLng;
-
-      setSimulatedLat(newLat);
-      setSimulatedLng(newLng);
-
-      if (driverMarkerRef.current) {
-        driverMarkerRef.current.setLatLng([newLat, newLng]);
-      }
-
-      if (isFollowing && mapInstanceRef.current) {
-        mapInstanceRef.current.panTo([newLat, newLng], { animate: true, duration: 0.5 });
-      }
-    }, 2000);
-
-    return () => clearInterval(interval);
-  }, [userLocation, currentDriver, isFollowing]);
-
-  // Update Route Polyline & Destination/Pickup Markers when Active Trip changes
+  // Update Route Polyline & Destination/Pickup Markers when Active Trip or position changes
   useEffect(() => {
     if (!mapInstanceRef.current || !tripMarkersRef.current) return;
 
@@ -218,23 +204,24 @@ export const PwaMap: React.FC = () => {
     }
 
     if (!activeTrip) {
+      lastFittedTripKeyRef.current = null;
       setRouteInfo(null);
       return;
     }
 
     // Determine target coordinate (pickup if 'en_camino', destination if 'a_bordo')
     const isHeadingToPickup = activeTrip.status === 'en_camino';
-    const targetCoords = isHeadingToPickup 
-      ? activeTrip.origin_coords 
-      : activeTrip.destination_coords || { lat: simulatedLat + 0.008, lng: simulatedLng + 0.008 };
+    const targetCoords = isHeadingToPickup
+      ? activeTrip.origin_coords
+      : activeTrip.destination_coords || { lat: currentLat + 0.008, lng: currentLng + 0.008 };
 
-    // Add Target Pin on OpenStreetMap
+    // Add Target Pin on OpenStreetMap without CSS translate drift
     const targetHtml = `
-      <div class="relative" style="transform: translate(-50%, -100%);">
+      <div class="flex flex-col items-center justify-end pointer-events-none" style="width:140px; height:66px;">
         <div class="px-2 py-1 rounded-lg bg-slate-900 border border-amber-400 text-[10px] font-black text-amber-400 whitespace-nowrap shadow-xl mb-1 text-center font-mono">
           ${isHeadingToPickup ? 'RECOGER AQUÍ' : 'DESTINO'}
         </div>
-        <div class="w-8 h-8 rounded-full ${isHeadingToPickup ? 'bg-amber-500' : 'bg-emerald-500'} border-2 border-white flex items-center justify-center shadow-2xl mx-auto animate-bounce">
+        <div class="w-8 h-8 rounded-full ${isHeadingToPickup ? 'bg-amber-500' : 'bg-emerald-500'} border-2 border-white flex items-center justify-center shadow-2xl animate-bounce">
           <span class="text-xs text-slate-950 font-black">${isHeadingToPickup ? '🚕' : '🏁'}</span>
         </div>
       </div>
@@ -243,44 +230,62 @@ export const PwaMap: React.FC = () => {
     const targetIcon = L.divIcon({
       className: 'trip-target-pin',
       html: targetHtml,
-      iconSize: [32, 50],
-      iconAnchor: [16, 50],
+      iconSize: [140, 66],
+      iconAnchor: [70, 66],
     });
 
-    L.marker([targetCoords.lat, targetCoords.lng], { icon: targetIcon })
-      .addTo(tripMarkers);
+    L.marker([targetCoords.lat, targetCoords.lng], { icon: targetIcon }).addTo(tripMarkers);
+
+    let cancelled = false;
+    const tripKey = `${activeTrip.id}:${activeTrip.status}`;
 
     // Fetch real route path with OSRM
-    fetchDrivingRouteOSM(simulatedLat, simulatedLng, targetCoords.lat, targetCoords.lng).then(info => {
+    fetchDrivingRouteOSM(currentLat, currentLng, targetCoords.lat, targetCoords.lng).then(info => {
+      if (cancelled || !mapInstanceRef.current) return;
       setRouteInfo(info);
 
-      if (mapInstanceRef.current) {
-        const polyline = L.polyline(info.coordinates, {
-          color: isHeadingToPickup ? '#F59E0B' : '#10B981',
-          weight: 5,
-          opacity: 0.9,
-          lineJoin: 'round',
-        }).addTo(mapInstanceRef.current);
+      if (routePolylineRef.current) {
+        mapInstanceRef.current.removeLayer(routePolylineRef.current);
+      }
 
-        routePolylineRef.current = polyline;
+      const polyline = L.polyline(info.coordinates, {
+        color: isHeadingToPickup ? '#F59E0B' : '#10B981',
+        weight: 5,
+        opacity: 0.9,
+        lineJoin: 'round',
+      }).addTo(mapInstanceRef.current);
 
-        // Auto fit bounds to see both vehicle and destination
+      routePolylineRef.current = polyline;
+
+      // Fit bounds only once when entering a trip phase so manual zoom/pan is preserved
+      if (lastFittedTripKeyRef.current !== tripKey) {
+        lastFittedTripKeyRef.current = tripKey;
         const bounds = L.latLngBounds([
-          [simulatedLat, simulatedLng],
+          [currentLat, currentLng],
           [targetCoords.lat, targetCoords.lng],
         ]);
         mapInstanceRef.current.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
       }
     });
-  }, [activeTrip, simulatedLat, simulatedLng]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTrip?.id, activeTrip?.status, activeTrip?.origin_coords?.lat, activeTrip?.origin_coords?.lng, activeTrip?.destination_coords?.lat, activeTrip?.destination_coords?.lng, currentLat, currentLng]);
 
   const handleRecenter = async () => {
     setIsFollowing(true);
+    let targetLat = currentLat;
+    let targetLng = currentLng;
     if (!userLocation) {
-      await requestUserLocation();
+      const fix = await requestUserLocation();
+      if (fix) {
+        targetLat = fix.lat;
+        targetLng = fix.lng;
+      }
     }
     if (mapInstanceRef.current) {
-      mapInstanceRef.current.flyTo([simulatedLat, simulatedLng], 16, { duration: 0.8 });
+      mapInstanceRef.current.flyTo([targetLat, targetLng], 16, { duration: 0.8 });
     }
   };
 

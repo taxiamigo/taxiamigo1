@@ -40,7 +40,7 @@ export const PwaDrawer: React.FC<PwaDrawerProps> = ({
   onOpenCamera,
   onOpenAuth,
 }) => {
-  const { currentDriver, logout, messages, services } = useTaxi();
+  const { isPilotMode, currentDriver, logout, messages, services } = useTaxi();
 
   if (!isOpen) return null;
 
@@ -230,13 +230,15 @@ export const PwaDrawer: React.FC<PwaDrawerProps> = ({
           {/* PWA Install Button */}
           <PWAInstallButton variant="drawer" />
 
-          {/* Switch Driver / Logout */}
-          <button
-            onClick={() => { onClose(); onOpenAuth(); }}
-            className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition flex items-center justify-center gap-2"
-          >
-            <span>Cambiar de Unidad / Conductor</span>
-          </button>
+          {/* Switch Driver (Hidden in Pilot Mode) & Logout */}
+          {!isPilotMode && (
+            <button
+              onClick={() => { onClose(); onOpenAuth(); }}
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition flex items-center justify-center gap-2"
+            >
+              <span>Cambiar de Unidad / Conductor</span>
+            </button>
+          )}
 
           <button
             onClick={() => { onClose(); logout(); }}
@@ -248,7 +250,7 @@ export const PwaDrawer: React.FC<PwaDrawerProps> = ({
 
           <div className="text-center pt-1">
             <span className="text-[9px] text-slate-500 font-mono">
-              Taxi Amigo PWA v1.0 • CDMX &amp; Área Metropolitana
+              Taxi Amigo PWA • Red Multi-Sucursal en Vivo
             </span>
           </div>
         </div>

@@ -47,6 +47,8 @@ export const INITIAL_BRANCHES: Branch[] = [
   },
 ];
 
+const futureDateIso = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+
 export const INITIAL_DRIVERS: Driver[] = [
   {
     id: 'drv-01',
@@ -58,9 +60,9 @@ export const INITIAL_DRIVERS: Driver[] = [
     eco_number: '14',
     license_number: 'LIC-TX-98402',
     license_expiry: '2027-11-20',
-    address: 'Col. San Rafael, Calle Pino #124',
+    address: 'Col. Centro, Calle Enríquez #124, Xalapa, Ver.',
     balance_days: 18,
-    balance_expiry_date: '2026-10-06',
+    balance_expiry_date: futureDateIso(18),
     current_status: 'libre',
     current_lat: 19.5390,
     current_lng: -96.9210,
@@ -86,7 +88,7 @@ export const INITIAL_DRIVERS: Driver[] = [
     license_expiry: '2028-04-10',
     address: 'Av. Salvador Díaz Mirón #510, Veracruz, Ver.',
     balance_days: 28,
-    balance_expiry_date: '2026-10-16',
+    balance_expiry_date: futureDateIso(28),
     current_status: 'libre',
     current_lat: 19.1738,
     current_lng: -96.1342,
@@ -136,7 +138,7 @@ export const INITIAL_DRIVERS: Driver[] = [
     license_expiry: '2027-08-14',
     address: 'Blvd. Atlixcáyotl #1800, Puebla, Pue.',
     balance_days: 5,
-    balance_expiry_date: '2026-09-23',
+    balance_expiry_date: futureDateIso(5),
     current_status: 'encamino',
     current_lat: 19.0414,
     current_lng: -98.2063,
@@ -160,7 +162,7 @@ export const INITIAL_DRIVERS: Driver[] = [
     license_expiry: '2028-01-25',
     address: 'Av. Juárez #920, Puebla, Pue.',
     balance_days: 12,
-    balance_expiry_date: '2026-09-30',
+    balance_expiry_date: futureDateIso(12),
     current_status: 'abordar',
     current_lat: 19.0490,
     current_lng: -98.2150,
@@ -186,7 +188,7 @@ export const INITIAL_DRIVERS: Driver[] = [
     license_expiry: '2028-12-31',
     address: 'Av. Lázaro Cárdenas #410, Xalapa, Ver.',
     balance_days: 7,
-    balance_expiry_date: '2026-12-15',
+    balance_expiry_date: futureDateIso(7),
     current_status: 'libre',
     current_lat: 19.5438,
     current_lng: -96.9102,

@@ -72,9 +72,9 @@ export const FleetMap: React.FC<{
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
-    // Use real user GPS if available, fallback to CDMX
-    const centerLat = userLocation?.lat || (drivers[0] ? drivers[0].current_lat : 19.4326);
-    const centerLng = userLocation?.lng || (drivers[0] ? drivers[0].current_lng : -99.145);
+    // Use real user GPS if available, fallback to active branch / Xalapa center
+    const centerLat = userLocation?.lat || (drivers[0] ? drivers[0].current_lat : 19.5438);
+    const centerLng = userLocation?.lng || (drivers[0] ? drivers[0].current_lng : -96.9102);
     const defaultCenter: L.LatLngExpression = [centerLat, centerLng];
     
     const map = L.map(mapContainerRef.current, {
@@ -364,8 +364,8 @@ export const FleetMap: React.FC<{
       }
     }
     if (mapInstanceRef.current) {
-      const targetLat = userLocation?.lat || 19.4326;
-      const targetLng = userLocation?.lng || -99.145;
+      const targetLat = userLocation?.lat || 19.5438;
+      const targetLng = userLocation?.lng || -96.9102;
       mapInstanceRef.current.flyTo([targetLat, targetLng], 14, { duration: 1 });
     }
   };

@@ -14,9 +14,9 @@ import { AdminView } from './dashboard/admin/AdminView';
 import { SOSMonitorView } from './dashboard/sos/SOSMonitorView';
 
 const MainAppContent: React.FC = () => {
-  const { environment } = useTaxi();
+  const { environment, currentUser, isPilotMode } = useTaxi();
 
-  if (environment === 'landing') {
+  if (environment === 'landing' || !currentUser || currentUser.id === 'guest') {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col antialiased selection:bg-amber-400 selection:text-slate-950">
         <OfflineIndicator />
@@ -25,20 +25,20 @@ const MainAppContent: React.FC = () => {
     );
   }
 
+  const isDriver = currentUser.role === 'driver';
+  const isOperator = currentUser.role === 'operator';
+  const isAdmin = currentUser.role === 'admin' || currentUser.role === 'superadmin';
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col antialiased selection:bg-amber-400 selection:text-slate-950">
-      {/* Top Universal Environment Switcher Header */}
       <NavigationHeader />
-
-      {/* Connectivity & Offline State Indicator */}
       <OfflineIndicator />
 
-      {/* Main Dynamic Viewport Router */}
       <main className="flex-1 flex flex-col justify-start">
-        {environment === 'pwa-driver' && <PwaRoot />}
-        {environment === 'callcenter' && <CallCenterView />}
-        {environment === 'admin' && <AdminView />}
-        {environment === 'sos-monitor' && <SOSMonitorView />}
+        {(environment === 'pwa-driver' && (isDriver || (!isPilotMode && isAdmin))) && <PwaRoot />}
+        {environment === 'callcenter' && (isOperator || isAdmin) && <CallCenterView />}
+        {environment === 'admin' && isAdmin && <AdminView />}
+        {environment === 'sos-monitor' && (isOperator || isAdmin) && <SOSMonitorView />}
       </main>
     </div>
   );

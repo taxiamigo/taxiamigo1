@@ -22,23 +22,25 @@ import { PWAInstallButton } from '../components/PWAInstallButton';
 import { SupabaseConfigModal } from '../components/SupabaseConfigModal';
 
 export const LandingPortal: React.FC = () => {
-  const { 
-    loginAsDriver, 
-    loginAsOperator, 
-    loginAsAdmin, 
-    setEnvironment,
+  const {
+    loginAsDriver,
+    loginWithStaffCredentials,
+    bootstrapFirstAdmin,
     isSupabaseOnline,
     createDriver,
-    drivers
+    drivers,
   } = useTaxi();
 
   // Login Modal State
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [loginRoleTab, setLoginRoleTab] = useState<'driver' | 'admin'>('driver');
-  const [driverEcoInput, setDriverEcoInput] = useState('14');
-  const [driverPinInput, setDriverPinInput] = useState('1234');
-  const [adminIdentifier, setAdminIdentifier] = useState('admin@taxiamigo.com');
+  const [driverEcoInput, setDriverEcoInput] = useState('');
+  const [driverPinInput, setDriverPinInput] = useState('');
+  const [adminIdentifier, setAdminIdentifier] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
+  const [adminFullName, setAdminFullName] = useState('');
+  const [needsAdminBootstrap, setNeedsAdminBootstrap] = useState(false);
+  const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
   // Quick Balance Modal State
@@ -58,7 +60,7 @@ export const LandingPortal: React.FC = () => {
     fullName: '',
     phone: '',
     email: '',
-    pinDesired: '1234',
+    pinDesired: '',
     ecoDesired: '',
     licenseNumber: '',
     vehicleModel: '',
@@ -69,7 +71,7 @@ export const LandingPortal: React.FC = () => {
   // Supabase Config Modal
   const [isSupabaseModalOpen, setIsSupabaseModalOpen] = useState(false);
 
-  // Handle Driver Login
+  // Handle Driver Login (Eco + strict PIN check)
   const handleDriverLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
@@ -88,23 +90,33 @@ export const LandingPortal: React.FC = () => {
     }
   };
 
-  // Handle Admin / Operator Login
-  const handleAdminLoginSubmit = (e: React.FormEvent) => {
+  // Handle Admin / Operator Login via Supabase Auth or verified offline hash
+  const handleAdminLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
+    setIsAuthLoading(true);
 
-    const input = adminIdentifier.trim();
-    if (!input) {
-      setLoginError('Ingresa tu correo electrónico de administrador o clave de operador.');
+    if (needsAdminBootstrap) {
+      const bootRes = await bootstrapFirstAdmin(adminIdentifier, adminPassword, adminFullName);
+      setIsAuthLoading(false);
+      if (bootRes.success) {
+        setNeedsAdminBootstrap(false);
+        setIsLoginModalOpen(false);
+      } else {
+        setLoginError(bootRes.message || 'No se pudo crear la cuenta de Administrador.');
+      }
       return;
     }
 
-    if (input.toLowerCase().includes('op-') || input.toLowerCase().includes('operador')) {
-      loginAsOperator('op-01');
+    const res = await loginWithStaffCredentials(adminIdentifier, adminPassword);
+    setIsAuthLoading(false);
+    if (res.success) {
       setIsLoginModalOpen(false);
     } else {
-      loginAsAdmin();
-      setIsLoginModalOpen(false);
+      if (res.needsBootstrap) {
+        setNeedsAdminBootstrap(true);
+      }
+      setLoginError(res.message || 'Credenciales inválidas.');
     }
   };
 
@@ -156,17 +168,17 @@ export const LandingPortal: React.FC = () => {
       eco_number: affiliateForm.ecoDesired || `${Math.floor(20 + Math.random() * 80)}`,
       license_number: affiliateForm.licenseNumber || 'LIC-EN-TRAMITE',
       license_expiry: '2028-12-31',
-      address: 'Central Taxi Amigo',
-      balance_days: 7,
-      balance_expiry_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
-      current_status: 'libre',
-      current_lat: 19.4326,
-      current_lng: -99.1332,
+      address: 'Solicitud web pendiente de validación',
+      balance_days: 0,
+      balance_expiry_date: new Date().toISOString().slice(0, 10),
+      current_status: 'fuera',
+      current_lat: 19.5438,
+      current_lng: -96.9102,
       vehicle_info: `${affiliateForm.vehicleModel || 'Taxi Verificado'} • ${affiliateForm.vehiclePlates || 'S/P'}`,
       rating: 5.0,
       total_trips: 0,
       today_earnings: 0,
-      is_locked: false,
+      is_locked: true,
     });
 
     setAffiliateSuccess(true);
@@ -298,10 +310,10 @@ export const LandingPortal: React.FC = () => {
                   <button
                     onClick={() => {
                       setLoginRoleTab('driver');
-                      setDriverEcoInput('14');
+                      setLoginError(null);
                       setIsLoginModalOpen(true);
                     }}
-                    className="w-full p-3.5 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 flex items-center justify-between text-left transition group"
+                    className="w-full p-3.5 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 flex items-center justify-between text-left transition group cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
                       <div className="p-2 rounded-lg bg-amber-400/10 text-amber-400 group-hover:bg-amber-400 group-hover:text-slate-950 transition">
@@ -309,7 +321,7 @@ export const LandingPortal: React.FC = () => {
                       </div>
                       <div>
                         <div className="text-sm font-bold text-white">Soy Conductor</div>
-                        <div className="text-xs text-slate-400">Volante digital, viajes y taxímetro</div>
+                        <div className="text-xs text-slate-400">Acceso con Eco asignado y PIN</div>
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-500" />
@@ -317,9 +329,11 @@ export const LandingPortal: React.FC = () => {
 
                   <button
                     onClick={() => {
-                      loginAsOperator('op-01');
+                      setLoginRoleTab('admin');
+                      setLoginError(null);
+                      setIsLoginModalOpen(true);
                     }}
-                    className="w-full p-3.5 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 flex items-center justify-between text-left transition group"
+                    className="w-full p-3.5 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 flex items-center justify-between text-left transition group cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
                       <div className="p-2 rounded-lg bg-emerald-400/10 text-emerald-400 group-hover:bg-emerald-400 group-hover:text-slate-950 transition">
@@ -327,7 +341,7 @@ export const LandingPortal: React.FC = () => {
                       </div>
                       <div>
                         <div className="text-sm font-bold text-white">Operador de Central</div>
-                        <div className="text-xs text-slate-400">Despacho de llamadas y mapa</div>
+                        <div className="text-xs text-slate-400">Ingreso con cuenta de cabina</div>
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-500" />
@@ -335,9 +349,11 @@ export const LandingPortal: React.FC = () => {
 
                   <button
                     onClick={() => {
-                      loginAsAdmin();
+                      setLoginRoleTab('admin');
+                      setLoginError(null);
+                      setIsLoginModalOpen(true);
                     }}
-                    className="w-full p-3.5 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 flex items-center justify-between text-left transition group"
+                    className="w-full p-3.5 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 flex items-center justify-between text-left transition group cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
                       <div className="p-2 rounded-lg bg-sky-400/10 text-sky-400 group-hover:bg-sky-400 group-hover:text-slate-950 transition">
@@ -345,7 +361,7 @@ export const LandingPortal: React.FC = () => {
                       </div>
                       <div>
                         <div className="text-sm font-bold text-white">Administrador de Base</div>
-                        <div className="text-xs text-slate-400">Corte de caja, finanzas y unidades</div>
+                        <div className="text-xs text-slate-400">Ingreso restringido con contraseña</div>
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-500" />
@@ -427,15 +443,26 @@ export const LandingPortal: React.FC = () => {
               <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
               <h3 className="text-xl font-bold text-white">¡Solicitud Registrada con Éxito!</h3>
               <p className="text-sm text-slate-300 max-w-md mx-auto">
-                Tu unidad ha sido dada de alta con 7 días de saldo activo. Ya puedes ingresar con tu número económico.
+                Tu registro de unidad <span className="font-mono font-bold text-amber-300">Eco-{affiliateForm.ecoDesired || 'Asignado'}</span> quedó enviado a Central. Un administrador validará tus datos y activará tu saldo para iniciar turno.
               </p>
               <button
+                type="button"
                 onClick={() => {
-                  loginAsDriver(affiliateForm.ecoDesired || '14');
+                  setAffiliateSuccess(false);
+                  setAffiliateForm({
+                    fullName: '',
+                    phone: '',
+                    email: '',
+                    pinDesired: '',
+                    ecoDesired: '',
+                    licenseNumber: '',
+                    vehicleModel: '',
+                    vehiclePlates: '',
+                  });
                 }}
-                className="px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition"
+                className="px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm transition"
               >
-                Abrir mi PWA Conductor Ahora
+                Registrar Otra Solicitud
               </button>
             </div>
           ) : (
@@ -564,10 +591,14 @@ export const LandingPortal: React.FC = () => {
               Consultar Días
             </button>
             <button
-              onClick={() => setEnvironment('sos-monitor')}
+              onClick={() => {
+                setLoginRoleTab('admin');
+                setLoginError(null);
+                setIsLoginModalOpen(true);
+              }}
               className="text-red-400 hover:text-red-300 transition"
             >
-              Monitor SOS
+              Acceso Monitor SOS
             </button>
             <button
               onClick={() => setIsSupabaseModalOpen(true)}
@@ -660,14 +691,15 @@ export const LandingPortal: React.FC = () => {
                 <div>
                   <label className="block text-xs font-bold text-slate-300 mb-1.5 flex items-center justify-between">
                     <span>PIN / Clave de Acceso:</span>
-                    <span className="text-[10px] text-slate-500 font-mono">Default: 1234</span>
+                    <span className="text-[10px] text-slate-500 font-mono">Asignado en Central</span>
                   </label>
                   <div className="relative">
                     <input
                       type="password"
+                      required
                       value={driverPinInput}
                       onChange={(e) => setDriverPinInput(e.target.value)}
-                      placeholder="••••"
+                      placeholder="Ingresa tu PIN de 4 dígitos"
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-amber-400"
                     />
                     <Lock className="w-4 h-4 text-slate-500 absolute right-3.5 top-3" />
@@ -688,20 +720,43 @@ export const LandingPortal: React.FC = () => {
               </form>
             )}
 
-            {/* TAB 2: CENTRAL & ADMIN LOGIN */}
+            {/* TAB 2: CENTRAL & ADMIN LOGIN (Supabase Auth + One-Time Initial Admin Setup) */}
             {loginRoleTab === 'admin' && (
               <form onSubmit={handleAdminLoginSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                    Correo Electrónico o Usuario Operador:
-                  </label>
-                  <div className="relative">
+                {needsAdminBootstrap && (
+                  <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-[11px] leading-snug">
+                    <strong className="block text-amber-300 mb-0.5">Configuración Inicial (Única Vez):</strong>
+                    <span>
+                      No existe aún una cuenta de Administrador registrada. Crea aquí el primer correo y contraseña maestra.
+                    </span>
+                  </div>
+                )}
+
+                {needsAdminBootstrap && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-300 mb-1.5">Nombre Completo:</label>
                     <input
                       type="text"
                       required
+                      value={adminFullName}
+                      onChange={(e) => setAdminFullName(e.target.value)}
+                      placeholder="Ej. Carlos Farías"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                    Correo Electrónico Autorizado:
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="email"
+                      required
                       value={adminIdentifier}
                       onChange={(e) => setAdminIdentifier(e.target.value)}
-                      placeholder="admin@taxiamigo.com o op-01"
+                      placeholder="correo@taxiamigo.com"
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
                     />
                     <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-3" />
@@ -709,12 +764,11 @@ export const LandingPortal: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                    Contraseña:
-                  </label>
+                  <label className="block text-xs font-bold text-slate-300 mb-1.5">Contraseña:</label>
                   <div className="relative">
                     <input
                       type="password"
+                      required
                       value={adminPassword}
                       onChange={(e) => setAdminPassword(e.target.value)}
                       placeholder="••••••••"
@@ -726,9 +780,16 @@ export const LandingPortal: React.FC = () => {
 
                 <button
                   type="submit"
-                  className="w-full py-3.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm transition shadow-lg shadow-amber-400/20 cursor-pointer active:scale-[0.98] flex items-center justify-center gap-2 mt-2"
+                  disabled={isAuthLoading}
+                  className="w-full py-3.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 font-black text-sm transition shadow-lg shadow-amber-400/20 cursor-pointer active:scale-[0.98] flex items-center justify-center gap-2 mt-2"
                 >
-                  <span>Ingresar al Panel de Control</span>
+                  <span>
+                    {isAuthLoading
+                      ? 'Verificando...'
+                      : needsAdminBootstrap
+                        ? 'Crear Primer Administrador e Ingresar'
+                        : 'Ingresar al Panel de Control'}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
@@ -820,11 +881,12 @@ export const LandingPortal: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setIsBalanceModalOpen(false);
-                          setEnvironment('admin');
+                          setLoginRoleTab('admin');
+                          setIsLoginModalOpen(true);
                         }}
                         className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs uppercase tracking-wider transition shadow-lg shadow-red-600/30"
                       >
-                        Ir a Módulo de Recargas (Admin)
+                        Acceso Central / Recargas (Admin)
                       </button>
                     </div>
                   ) : (

@@ -309,7 +309,7 @@ export const DriverModal: React.FC<DriverModalProps> = ({
               type="text"
               value={address}
               onChange={e => setAddress(e.target.value)}
-              placeholder="Ej. Col. San Rafael, Calle Pino #124, CDMX"
+              placeholder="Ej. Av. Lázaro Cárdenas #410, Col. Centro, Xalapa, Ver."
               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:border-amber-400 focus:outline-none"
             />
           </div>

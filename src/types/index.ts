@@ -175,6 +175,7 @@ export interface DriverBalanceLog {
 
 export interface EmergencyAlert {
   id: string;
+  branch_id?: string;
   driver_id: string;
   driver_name: string;
   eco_number: string;
@@ -197,6 +198,7 @@ export type SOSAlert = EmergencyAlert;
 
 export interface SecurityReport {
   id: string;
+  branch_id?: string;
   driver_id: string;
   driver_name: string;
   eco_number: string;
@@ -215,6 +217,7 @@ export interface AuthUser {
   name: string;
   role: UserRole;
   eco_number?: string;
+  branch_id?: string;
   driver_id?: string;
   operator_id?: string;
   token?: string;

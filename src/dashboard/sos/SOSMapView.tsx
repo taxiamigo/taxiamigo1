@@ -40,7 +40,7 @@ export const SOSMapView: React.FC<SOSMapViewProps> = ({
 
     const initialCenter: L.LatLngExpression = selectedAlert
       ? [selectedAlert.lat, selectedAlert.lng]
-      : [19.4326, -99.1332];
+      : [19.5438, -96.9102];
 
     const map = L.map(mapContainerRef.current, {
       center: initialCenter,
